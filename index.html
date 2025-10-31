@@ -1,0 +1,665 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tres en Raya UAH</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Estilos base para el modo Claro */
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap');
+        body { font-family: 'Inter', sans-serif; transition: background-color 0.3s, color 0.3s; }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+        .cell {
+            width: 100%;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 3rem;
+            font-weight: bold;
+            cursor: pointer;
+            transition: background-color 0.2s, transform 0.1s;
+        }
+        .cell:hover {
+            background-color: rgba(0, 0, 0, 0.05);
+        }
+        
+        /* Estilos Oscuros de Tailwind */
+        .dark body { background-color: #121212; color: #e0e0e0; }
+        .dark .bg-white { background-color: #1e1e1e; }
+        .dark .text-gray-900 { color: #e0e0e0; }
+        .dark .text-gray-700 { color: #b0b0b0; }
+        .dark .bg-gray-100 { background-color: #2c2c2c; }
+        .dark .border-gray-300 { border-color: #444444; }
+        .dark .cell:hover { background-color: rgba(255, 255, 255, 0.08); }
+        .dark input, .dark select { background-color: #333333; color: #e0e0e0; border-color: #555555; }
+
+        .tab-btn.active {
+            border-bottom-width: 3px;
+            font-weight: 600;
+        }
+
+        /* Estilos para animaciones de entrada */
+        .symbol-animation {
+            animation: fadeIn 0.3s ease-out;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: scale(0.8); }
+            to { opacity: 1; transform: scale(1); }
+        }
+
+        /* Estilo para la regla de Decaimiento/HP */
+        .decaying-cell {
+            opacity: 0.5; /* Opacidad para indicar decaimiento */
+            transform: scale(0.95);
+        }
+    </style>
+</head>
+<body class="bg-gray-50 dark:bg-gray-900 p-4 min-h-screen transition-colors duration-300">
+
+    <!-- Modal de Resultados -->
+    <div id="result-modal" class="fixed inset-0 bg-black bg-opacity-70 hidden items-center justify-center p-4 z-50 transition-opacity duration-300">
+        <div class="bg-white dark:bg-gray-800 p-8 rounded-xl shadow-2xl w-full max-w-sm text-center transform transition-transform duration-300 scale-90" id="modal-content">
+            <h2 id="modal-title" class="text-3xl font-extrabold mb-4 text-indigo-600 dark:text-indigo-400"></h2>
+            <p id="modal-message" class="text-gray-700 dark:text-gray-300 mb-6"></p>
+            <button onclick="hideModal(); showTab('config');" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-4 rounded-lg transition duration-150">
+                Jugar Otra Vez
+            </button>
+        </div>
+    </div>
+
+    <!-- Contenedor Principal del Juego -->
+    <div class="max-w-4xl mx-auto bg-white dark:bg-gray-800 rounded-2xl shadow-xl p-6 md:p-10 mt-4">
+        <h1 class="text-4xl font-extrabold text-center text-gray-900 dark:text-white mb-6">Tres en Raya UAH</h1>
+
+        <!-- Pestañas de Navegación -->
+        <div class="flex border-b border-gray-200 dark:border-gray-700 mb-6">
+            <button id="config-tab-btn" onclick="showTab('config')" class="tab-btn active px-4 py-2 text-sm md:text-base text-center text-gray-700 dark:text-gray-300 hover:text-indigo-600 dark:hover:text-indigo-400 border-indigo-600 dark:border-indigo-400 transition-colors duration-200">
+                Configuración
+            </button>
+            <button id="game-tab-btn" onclick="showTab('game')" class="tab-btn px-4 py-2 text-sm md:text-base text-center text-gray-700 dark:text-gray-300 hover:text-indigo-600 dark:hover:text-indigo-400 border-indigo-600 dark:border-indigo-400 transition-colors duration-200" disabled>
+                Juego
+            </button>
+        </div>
+
+        <!-- Contenido de Configuración -->
+        <div id="config-tab-content" class="tab-content active space-y-6">
+            <!-- Selector de Tema -->
+            <div class="p-4 bg-gray-50 dark:bg-gray-900 rounded-xl">
+                <label for="theme-selector" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Tema de la Interfaz</label>
+                <select id="theme-selector" class="w-full p-3 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-indigo-500 focus:border-indigo-500 transition-colors duration-200">
+                    <option value="system">Sistema (Predeterminado)</option>
+                    <option value="light">Claro</option>
+                    <option value="dark">Oscuro</option>
+                </select>
+            </div>
+
+            <!-- Parámetros del Tablero -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 p-4 bg-gray-50 dark:bg-gray-900 rounded-xl">
+                <div>
+                    <label for="board-size" class="block text-sm font-medium text-gray-700 dark:text-gray-300">Tamaño del Tablero (N x N)</label>
+                    <input type="number" id="board-size" value="3" min="3" max="6" class="mt-1 p-3 w-full border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-indigo-500 focus:border-indigo-500 transition-colors duration-200">
+                </div>
+                <div>
+                    <label for="win-condition" class="block text-sm font-medium text-gray-700 dark:text-gray-300">Fichas para Ganar (K en raya)</label>
+                    <input type="number" id="win-condition" value="3" min="3" class="mt-1 p-3 w-full border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-indigo-500 focus:border-indigo-500 transition-colors duration-200">
+                </div>
+                <div>
+                    <label for="decay-turns" class="block text-sm font-medium text-gray-700 dark:text-gray-300">Duración de Ficha (Turnos)</label>
+                    <input type="number" id="decay-turns" value="0" min="0" max="10" class="mt-1 p-3 w-full border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-indigo-500 focus:border-indigo-500 transition-colors duration-200">
+                    <p class="text-xs text-gray-500 mt-1 dark:text-gray-400">0 = Desactivado. Si > 0, las fichas desaparecen.</p>
+                </div>
+            </div>
+            
+            <!-- Modo de Juego y Jugadores -->
+            <div class="p-4 bg-gray-50 dark:bg-gray-900 rounded-xl space-y-4">
+                <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">Modo de Juego</label>
+                <select id="game-mode" class="w-full p-3 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-indigo-500 focus:border-indigo-500 transition-colors duration-200" onchange="updatePlayerInputs()">
+                    <option value="hvh">Humano vs. Humano</option>
+                    <option value="hvc">Humano vs. CPU</option>
+                </select>
+
+                <div id="player-inputs" class="space-y-4">
+                    <!-- Los inputs de los jugadores se inyectan aquí -->
+                </div>
+            </div>
+
+            <button onclick="startGame()" class="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-4 rounded-lg shadow-md transition duration-150">
+                ¡Comenzar Partida!
+            </button>
+        </div>
+
+        <!-- Contenido del Juego -->
+        <div id="game-tab-content" class="tab-content">
+            <div id="status-message" class="text-xl font-semibold text-center h-8 mb-4"></div>
+            
+            <div id="game-board-container" class="flex justify-center">
+                <div id="game-board" class="shadow-lg rounded-lg transition-all duration-300" style="display: grid; border: 3px solid #1f2937;">
+                    <!-- El tablero se inyecta aquí -->
+                </div>
+            </div>
+            
+            <button onclick="showTab('config')" class="w-full mt-8 bg-red-600 hover:bg-red-700 text-white font-bold py-3 px-4 rounded-lg shadow-md transition duration-150">
+                Terminar Partida e Ir a Configuración
+            </button>
+        </div>
+    </div>
+
+    <script type="module">
+        // =================================================================
+        // Variables Globales
+        // =================================================================
+        let board = [];
+        let boardSize = 3;
+        let winCondition = 3;
+        let decayTurns = 0;
+        let gameActive = false;
+        let currentPlayerIndex = 0;
+        let playerConfigs = [];
+        let moveHistory = []; // [index, playerSymbol, turnPlaced]
+
+        const gameBoardEl = document.getElementById('game-board');
+        const statusMessageEl = document.getElementById('status-message');
+        const playerInputsEl = document.getElementById('player-inputs');
+        const gameModeSelector = document.getElementById('game-mode');
+        const themeSelector = document.getElementById('theme-selector');
+
+        const availableSymbols = [
+            { symbol: '❌', name: 'X (Tradicional)' },
+            { symbol: '⭕', name: 'O (Tradicional)' },
+            { symbol: '🚗', name: 'Carrito' },
+            { symbol: '🚀', name: 'Nave Espacial' },
+            { symbol: '🎲', name: 'Dado' },
+            { symbol: '🧑', name: 'Muñequito' },
+            { symbol: '👩', name: 'Muñequita' },
+            { symbol: '⭐', name: 'Estrella' },
+        ];
+
+        // =================================================================
+        // Lógica de UI y Tema
+        // =================================================================
+
+        // Cargar Tema
+        const loadTheme = () => {
+            const savedTheme = localStorage.getItem('theme') || 'system';
+            themeSelector.value = savedTheme;
+            applyTheme(savedTheme);
+        };
+
+        const applyTheme = (theme) => {
+            const isDarkPreferred = theme === 'dark' || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+            document.documentElement.classList.toggle('dark', isDarkPreferred);
+        };
+
+        themeSelector.addEventListener('change', (e) => {
+            const theme = e.target.value;
+            localStorage.setItem('theme', theme);
+            applyTheme(theme);
+        });
+
+        // Lógica de Pestañas
+        const showTab = (tabId) => {
+            document.querySelectorAll('.tab-content').forEach(content => content.classList.remove('active'));
+            document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+
+            document.getElementById(tabId + '-tab-content').classList.add('active');
+            document.getElementById(tabId + '-tab-btn').classList.add('active');
+
+            // Asegura que el botón de Juego esté habilitado una vez que se inicia
+            if (tabId === 'game') {
+                document.getElementById('game-tab-btn').disabled = false;
+            }
+        };
+        
+        // Modal
+        const showModal = (title, message) => {
+            document.getElementById('modal-title').textContent = title;
+            document.getElementById('modal-message').textContent = message;
+            const modal = document.getElementById('result-modal');
+            const modalContent = document.getElementById('modal-content');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            // Animar el modal
+            setTimeout(() => {
+                modal.style.opacity = '1';
+                modalContent.style.transform = 'scale(1)';
+            }, 10);
+        };
+
+        const hideModal = () => {
+            const modal = document.getElementById('result-modal');
+            const modalContent = document.getElementById('modal-content');
+            modal.style.opacity = '0';
+            modalContent.style.transform = 'scale(0.9)';
+            setTimeout(() => {
+                modal.classList.remove('flex');
+                modal.classList.add('hidden');
+            }, 300);
+        };
+
+        // =================================================================
+        // Lógica de Configuración
+        // =================================================================
+
+        // Dibuja los inputs de nombre y símbolo
+        const updatePlayerInputs = () => {
+            const mode = gameModeSelector.value;
+            const playerCount = mode === 'hvh' ? 2 : (mode === 'hvc' ? 2 : 2); // Solo H vs H o H vs C por ahora
+            
+            playerInputsEl.innerHTML = '';
+            
+            for (let i = 0; i < playerCount; i++) {
+                const isCPU = mode === 'hvc' && i === 1;
+                const playerDiv = document.createElement('div');
+                playerDiv.className = 'grid grid-cols-1 md:grid-cols-3 gap-2 items-center p-3 rounded-lg border dark:border-gray-700';
+
+                const playerName = isCPU ? 'CPU' : `Jugador ${i + 1}`;
+                const defaultName = isCPU ? 'CPU (IA)' : `Jugador ${i + 1}`;
+                const inputId = `player-${i + 1}-name`;
+                const selectId = `player-${i + 1}-symbol`;
+                
+                // Input de Nombre
+                playerDiv.innerHTML += `
+                    <div>
+                        <label for="${inputId}" class="block text-xs font-medium text-gray-700 dark:text-gray-300">${playerName} (Nombre)</label>
+                        <input type="text" id="${inputId}" value="${defaultName}" placeholder="${defaultName}" class="mt-1 p-2 w-full border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-indigo-500 focus:border-indigo-500" ${isCPU ? 'disabled' : ''}>
+                    </div>
+                `;
+
+                // Selector de Símbolo
+                let symbolOptions = availableSymbols.map((s, index) => {
+                    let selected = '';
+                    if (i === 0 && index === 0) selected = 'selected'; // Default X para J1
+                    if (i === 1 && index === 1) selected = 'selected'; // Default O para J2/CPU
+                    return `<option value="${s.symbol}" ${selected}>${s.symbol} ${s.name}</option>`;
+                }).join('');
+
+                playerDiv.innerHTML += `
+                    <div class="md:col-span-2">
+                        <label for="${selectId}" class="block text-xs font-medium text-gray-700 dark:text-gray-300">${playerName} (Símbolo)</label>
+                        <select id="${selectId}" class="mt-1 p-2 w-full border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-indigo-500 focus:border-indigo-500 transition-colors duration-200" ${isCPU ? 'disabled' : ''}>
+                            ${symbolOptions}
+                        </select>
+                    </div>
+                `;
+
+                playerInputsEl.appendChild(playerDiv);
+            }
+        };
+        
+        // Inicializa el juego con la configuración actual
+        const startGame = () => {
+            const size = parseInt(document.getElementById('board-size').value);
+            const winK = parseInt(document.getElementById('win-condition').value);
+            const decay = parseInt(document.getElementById('decay-turns').value);
+            const mode = gameModeSelector.value;
+            
+            // Validaciones
+            if (size < 3 || size > 6) return showModal('Error', 'El tamaño del tablero debe ser entre 3 y 6.');
+            if (winK < 3 || winK > size) return showModal('Error', `La condición de victoria (K) debe ser entre 3 y ${size}.`);
+            
+            boardSize = size;
+            winCondition = winK;
+            decayTurns = decay;
+            
+            // Recoger configuración de jugadores
+            playerConfigs = [];
+            const playerCount = mode === 'hvh' ? 2 : 2; 
+
+            const selectedSymbols = new Set();
+            for (let i = 0; i < playerCount; i++) {
+                const isCPU = mode === 'hvc' && i === 1;
+                const name = document.getElementById(`player-${i + 1}-name`).value.trim();
+                const symbol = document.getElementById(`player-${i + 1}-symbol`).value;
+                
+                if (name === '') return showModal('Error', `Por favor, ingresa el nombre del Jugador ${i + 1}.`);
+                
+                if (selectedSymbols.has(symbol)) {
+                    return showModal('Error', 'Cada jugador debe tener un símbolo único.');
+                }
+                selectedSymbols.add(symbol);
+
+                playerConfigs.push({
+                    name: isCPU ? 'CPU (IA)' : name,
+                    symbol: symbol,
+                    isCPU: isCPU,
+                });
+            }
+
+            // Inicializar estado del juego
+            board = Array(boardSize * boardSize).fill('');
+            gameActive = true;
+            currentPlayerIndex = 0;
+            moveHistory = []; 
+            
+            renderBoard();
+            updateStatus();
+            showTab('game');
+            
+            // Si la CPU empieza (aunque por defecto empieza J1), asegurar el turno
+            if (playerConfigs[currentPlayerIndex].isCPU) {
+                // Pequeño retraso para que el usuario vea el inicio
+                gameBoardEl.style.pointerEvents = 'none'; 
+                setTimeout(cpuMove, 500); 
+            }
+        };
+
+        // =================================================================
+        // Lógica del Tablero
+        // =================================================================
+
+        // Dibuja el tablero en el DOM
+        const renderBoard = () => {
+            gameBoardEl.innerHTML = '';
+            gameBoardEl.style.gridTemplateColumns = `repeat(${boardSize}, 1fr)`;
+            gameBoardEl.style.width = 'min(100%, 500px)';
+            gameBoardEl.style.aspectRatio = '1 / 1';
+            
+            board.forEach((cell, index) => {
+                const cellEl = document.createElement('div');
+                cellEl.classList.add('cell', 'border', 'border-gray-300', 'dark:border-gray-600', 'hover:bg-indigo-50', 'dark:hover:bg-gray-700');
+                cellEl.dataset.index = index;
+                cellEl.onclick = () => handleMove(index);
+                cellEl.innerHTML = `<span class="symbol-animation">${cell}</span>`;
+                
+                // Aplica estilo de decaimiento si la ficha está en el historial y debe desaparecer
+                const move = moveHistory.find(m => m.index === index && m.symbol === cell);
+                if (move && decayTurns > 0) {
+                    const turnsLeft = move.turnPlaced + decayTurns - moveHistory.length;
+                    if (turnsLeft <= 0) {
+                        cellEl.classList.add('decaying-cell', 'bg-red-200', 'dark:bg-red-900'); // Debería estar vacía, pero si la IA falla...
+                    } else if (turnsLeft <= 1) {
+                        cellEl.classList.add('decaying-cell'); // Indica que está por desaparecer
+                    }
+                }
+
+                gameBoardEl.appendChild(cellEl);
+            });
+        };
+
+        // Función para actualizar el mensaje de estado
+        const updateStatus = () => {
+            if (!gameActive) return;
+            const currentPlayer = playerConfigs[currentPlayerIndex];
+            statusMessageEl.innerHTML = `Turno de: <span class="font-bold text-indigo-600 dark:text-indigo-400">${currentPlayer.name} (${currentPlayer.symbol})</span>`;
+        };
+        
+        // Maneja la colocación de una ficha
+        const handleMove = (index) => {
+            if (!gameActive || board[index] !== '') {
+                return;
+            }
+
+            const currentPlayer = playerConfigs[currentPlayerIndex];
+            
+            // 1. Decaimiento: Eliminar fichas que ya cumplieron su duración
+            if (decayTurns > 0) {
+                const currentTurn = moveHistory.length;
+                
+                // Mantiene solo las fichas que aún no cumplen su duración
+                moveHistory = moveHistory.filter(move => {
+                    const isDecayed = move.turnPlaced + decayTurns <= currentTurn;
+                    if (isDecayed) {
+                        board[move.index] = ''; // Vacía la casilla en el tablero
+                    }
+                    return !isDecayed;
+                });
+            }
+
+            // 2. Colocar la nueva ficha
+            board[index] = currentPlayer.symbol;
+            moveHistory.push({
+                index: index,
+                symbol: currentPlayer.symbol,
+                turnPlaced: moveHistory.length, // El índice actual es el turno
+            });
+            
+            renderBoard(); // Renderiza el tablero para mostrar el movimiento y decaimiento
+
+            // 3. Verificar si hay ganador o empate
+            if (checkWin(currentPlayer.symbol)) {
+                endGame(currentPlayer, 'win');
+                return;
+            }
+            if (board.every(cell => cell !== '')) {
+                endGame(null, 'draw');
+                return;
+            }
+
+            // 4. Cambiar de turno y activar la IA si es necesario
+            switchTurn();
+        };
+        
+        // Cambia el jugador actual
+        const switchTurn = () => {
+            currentPlayerIndex = (currentPlayerIndex + 1) % playerConfigs.length;
+            const nextPlayer = playerConfigs[currentPlayerIndex];
+            updateStatus();
+            
+            if (nextPlayer.isCPU) {
+                // Bloquear el tablero para el humano y dar tiempo a la IA
+                gameBoardEl.style.pointerEvents = 'none'; 
+                setTimeout(cpuMove, 500); 
+            } else {
+                 // Desbloquear el tablero para el humano
+                gameBoardEl.style.pointerEvents = 'auto';
+            }
+        };
+
+        // Verifica si hay una línea ganadora (K en raya)
+        const checkWin = (symbol) => {
+            const indices = Array.from({ length: boardSize * boardSize }, (_, i) => i);
+
+            // Funciones auxiliares para obtener coordenadas
+            const getRow = (i) => Math.floor(i / boardSize);
+            const getCol = (i) => i % boardSize;
+
+            // 1. Chequeo de Filas y Columnas
+            for (let i = 0; i < boardSize; i++) {
+                // Filas
+                for (let j = 0; j <= boardSize - winCondition; j++) {
+                    let isWinning = true;
+                    for (let k = 0; k < winCondition; k++) {
+                        const index = i * boardSize + (j + k);
+                        if (board[index] !== symbol) {
+                            isWinning = false;
+                            break;
+                        }
+                    }
+                    if (isWinning) return true;
+                }
+
+                // Columnas
+                for (let j = 0; j <= boardSize - winCondition; j++) {
+                    let isWinning = true;
+                    for (let k = 0; k < winCondition; k++) {
+                        const index = (j + k) * boardSize + i;
+                        if (board[index] !== symbol) {
+                            isWinning = false;
+                            break;
+                        }
+                    }
+                    if (isWinning) return true;
+                }
+            }
+
+            // 2. Chequeo de Diagonales (Principal \ y Secundaria /)
+            for (let r = 0; r <= boardSize - winCondition; r++) {
+                for (let c = 0; c <= boardSize - winCondition; c++) {
+                    // Diagonal Principal (\)
+                    let isWinningPrincipal = true;
+                    for (let k = 0; k < winCondition; k++) {
+                        const index = (r + k) * boardSize + (c + k);
+                        if (board[index] !== symbol) {
+                            isWinningPrincipal = false;
+                            break;
+                        }
+                    }
+                    if (isWinningPrincipal) return true;
+
+                    // Diagonal Secundaria (/)
+                    let isWinningSecondary = true;
+                    for (let k = 0; k < winCondition; k++) {
+                        const index = (r + k) * boardSize + (c + winCondition - 1 - k);
+                        if (board[index] !== symbol) {
+                            isWinningSecondary = false;
+                            break;
+                        }
+                    }
+                    if (isWinningSecondary && (c + winCondition - 1) < boardSize) return true;
+                }
+            }
+
+            return false;
+        };
+
+        // =================================================================
+        // Lógica de la CPU (IA Simple)
+        // =================================================================
+
+        const cpuMove = () => {
+            if (!gameActive) return;
+
+            const cpuPlayer = playerConfigs[currentPlayerIndex];
+            const humanPlayer = playerConfigs.find(p => !p.isCPU);
+            const cpuSymbol = cpuPlayer.symbol;
+            const humanSymbol = humanPlayer ? humanPlayer.symbol : null;
+            
+            const emptyIndices = board.map((cell, index) => cell === '' ? index : -1).filter(index => index !== -1);
+            if (emptyIndices.length === 0) {
+                endGame(null, 'draw');
+                return;
+            }
+
+            let bestMove = -1;
+
+            // Estrategia 1: Buscar ganar (K en raya)
+            for (const index of emptyIndices) {
+                board[index] = cpuSymbol;
+                if (checkWin(cpuSymbol)) {
+                    bestMove = index;
+                    board[index] = ''; // Deshacer para no afectar el tablero real
+                    break;
+                }
+                board[index] = '';
+            }
+
+            // Estrategia 2: Bloquear al jugador humano (K en raya del humano)
+            if (bestMove === -1 && humanSymbol) {
+                for (const index of emptyIndices) {
+                    board[index] = humanSymbol;
+                    if (checkWin(humanSymbol)) {
+                        bestMove = index;
+                        board[index] = '';
+                        break;
+                    }
+                    board[index] = '';
+                }
+            }
+
+            // Estrategia 3: Tomar el centro si está disponible (solo para N impar)
+            if (bestMove === -1 && boardSize % 2 !== 0) {
+                const center = Math.floor(boardSize * boardSize / 2);
+                if (board[center] === '') {
+                    bestMove = center;
+                }
+            }
+
+            // Estrategia 4: Tomar una esquina libre (prioridad simple)
+            if (bestMove === -1) {
+                const corners = [0, boardSize - 1, boardSize * (boardSize - 1), boardSize * boardSize - 1];
+                for (const index of corners) {
+                    if (board[index] === '') {
+                        bestMove = index;
+                        break;
+                    }
+                }
+            }
+            
+            // Estrategia 5: Mover aleatoriamente
+            if (bestMove === -1) {
+                const randomIndex = Math.floor(Math.random() * emptyIndices.length);
+                bestMove = emptyIndices[randomIndex];
+            }
+            
+            // Si la CPU necesita eliminar una ficha para ganar o evitar perder
+            // Lógica de decaimiento: si hay una ficha que va a desaparecer y es crucial
+            if (decayTurns > 0) {
+                const currentTurn = moveHistory.length;
+                const criticalDecayMove = moveHistory.find(move => {
+                    const turnsLeft = move.turnPlaced + decayTurns - currentTurn;
+                    return turnsLeft === 1 && move.symbol === humanSymbol; // Un turno para desaparecer
+                });
+
+                // Si una ficha del humano está a punto de desaparecer y es una amenaza, ignorarla puede ser mejor.
+                // Sin embargo, para no complicar la IA simple, simplemente colocaremos la ficha.
+            }
+
+            // Ejecutar el movimiento
+            if (bestMove !== -1) {
+                // Aquí llamamos a handleMove directamente. El decaimiento ya ocurrió en el move anterior.
+                // Si la CPU no es el jugador 1, el decaimiento ocurrirá al inicio de su turno si decayTurns > 0
+                handleMove(bestMove);
+            }
+            
+            // Desbloquear el tablero si el siguiente no es IA
+            if (gameActive && !playerConfigs[currentPlayerIndex].isCPU) {
+                 gameBoardEl.style.pointerEvents = 'auto';
+            }
+        };
+
+        // =================================================================
+        // Final del Juego
+        // =================================================================
+
+        const endGame = (winner, resultType) => {
+            gameActive = false;
+            let title = '';
+            let message = '';
+            let ranking = '';
+            
+            const player1 = playerConfigs[0];
+            const player2 = playerConfigs[1];
+            
+            if (resultType === 'win') {
+                title = `¡Felicidades, ${winner.name}!`;
+                message = `${winner.name} (${winner.symbol}) ha ganado la partida.`;
+                
+                // Clasificación: 1er lugar (Ganador), 2do lugar (Perdedor)
+                const loser = playerConfigs.find(p => p.symbol !== winner.symbol);
+                ranking = `1er Lugar: ${winner.name}\n2do Lugar: ${loser.name}`;
+            } else {
+                title = '¡Empate!';
+                message = 'El tablero está lleno y no hay ganador.';
+                ranking = `1er Lugar: ${player1.name} (Empate)\n2do Lugar: ${player2.name} (Empate)`;
+            }
+
+            // Mostrar el resultado final con la clasificación
+            showModal(title, `${message}\n\nClasificación:\n${ranking}`);
+            
+            // Detener la interacción
+            gameBoardEl.style.pointerEvents = 'none';
+        };
+
+        // =================================================================
+        // Inicialización
+        // =================================================================
+        window.onload = () => {
+            loadTheme();
+            updatePlayerInputs();
+            // Inicialmente, mostrar la pestaña de configuración
+            showTab('config'); 
+        };
+        
+        // Exportar funciones para uso en el HTML
+        window.showTab = showTab;
+        window.startGame = startGame;
+        window.hideModal = hideModal;
+        window.updatePlayerInputs = updatePlayerInputs;
+
+    </script>
+</body>
+</html>
